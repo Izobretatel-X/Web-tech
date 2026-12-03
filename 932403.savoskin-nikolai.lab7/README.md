@@ -21,18 +21,18 @@
 
 ## Таблица `tasks`
 
-`id` INTEGER PRIMARY KEY Идентификатор (присваивается автоматически)
+* `id` INTEGER PRIMARY KEY Идентификатор (присваивается автоматически)
 `title` TEXT NOT NULL Название задачи
-`description` TEXT Описание (необязательное)
-`completed` BOOLEAN DEFAULT 0 Выполнена ли задача (в API отдаётся как `true`/`false`)
-`created_at` DATETIME DEFAULT CURRENT_TIMESTAMP Дата создания (ставится автоматически)
+* `description` TEXT Описание (необязательное)
+* `completed` BOOLEAN DEFAULT 0 Выполнена ли задача (в API отдаётся как `true`/`false`)
+* `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP Дата создания (ставится автоматически)
 
 ## Маршруты API
 
-GET `/api/tasks` Все задачи, сортировка по `created_at` по убыванию `200` + массив задач
-POST `/api/tasks` Создать задачу `201` + созданная задача
-PUT `/api/tasks/:id` Изменить `title`, `description`, `completed` `200` + обновлённая задача
-DELETE `/api/tasks/:id` Удалить задачу `200` + `{ "message": "Task deleted", "id": 1 }`
+* GET `/api/tasks` Все задачи, сортировка по `created_at` по убыванию `200` + массив задач
+* POST `/api/tasks` Создать задачу `201` + созданная задача
+* PUT `/api/tasks/:id` Изменить `title`, `description`, `completed` `200` + обновлённая задача
+* DELETE `/api/tasks/:id` Удалить задачу `200` + `{ "message": "Task deleted", "id": 1 }`
 
 Ошибки:
 
