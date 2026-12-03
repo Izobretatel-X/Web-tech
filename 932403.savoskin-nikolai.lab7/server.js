@@ -2,6 +2,9 @@
 const express = require("express");
 const path = require("path");
 
+// Подключаем модуль с CRUD-функциями для работы с базой данных SQLite (лабораторная работа №7).
+const tasksDb = require("./tasks");
+
 // Создаём приложение Express.
 const app = express();
 
@@ -32,6 +35,55 @@ function resolveLang(value) {
     return value === "ru" ? "ru" : "en";
 }
 
+// Функция parseId() превращает параметр :id из адреса в число.
+// Если это не положительное целое число (например, "abc" или "-5"), возвращает null.
+function parseId(value) {
+    return /^\d+$/.test(value) && Number(value) > 0 ? Number(value) : null;
+}
+
+// Функция validateTaskData() проверяет тело запроса для задачи и возвращает текст ошибки
+// или null, если всё верно. title — непустая строка, description — строка или null,
+// completed — логическое значение (true/false или 0/1).
+// Параметр required = true (для POST) означает, что title обязателен;
+// при required = false (для PUT) проверяются только переданные поля.
+function validateTaskData(body, required) {
+    if (body.title !== undefined || required) {
+        if (typeof body.title !== "string" || body.title.trim() === "") {
+            return "Title is required";
+        }
+    }
+
+    if (body.description !== undefined && body.description !== null && typeof body.description !== "string") {
+        return "Description must be a string";
+    }
+
+    if (body.completed !== undefined && ![true, false, 0, 1].includes(body.completed)) {
+        return "Completed must be a boolean";
+    }
+
+    return null;
+}
+
+// Функция pickTaskData() оставляет из тела запроса только разрешённые поля:
+// title, description и completed. Остальные (id, created_at и любые чужие) отбрасываются.
+function pickTaskData(body) {
+    const data = {};
+
+    if (body.title !== undefined) {
+        data.title = body.title.trim();
+    }
+
+    if (body.description !== undefined) {
+        data.description = body.description;
+    }
+
+    if (body.completed !== undefined) {
+        data.completed = Boolean(body.completed);
+    }
+
+    return data;
+}
+
 // Middleware логирования: выводит в консоль каждый запрос (время, метод, адрес)
 // и после отправки ответа — код ответа.
 app.use((req, res, next) => {
@@ -47,6 +99,10 @@ app.use((req, res, next) => {
 // Middleware раздачи статики из папки public (CSS, JS, картинки, манифест, service worker).
 // index: false — главную страницу отдаёт явный маршрут GET / ниже.
 app.use(express.static(PUBLIC_DIR, { index: false }));
+
+// Middleware разбора JSON в теле запроса: после него данные POST/PUT доступны в req.body.
+// Если JSON некорректный, Express вызовет обработчик ошибок ниже, и клиент получит 400.
+app.use(express.json());
 
 // Маршрут GET / — главная страница (страница из лабораторной работы №5).
 app.get("/", (req, res) => {
@@ -81,6 +137,65 @@ app.get("/api/greet/:name", (req, res) => {
         timestamp: new Date().toISOString(),
         lang: lang
     });
+});
+
+// ===== Лабораторная работа №7. REST API задач (CRUD) на базе SQLite =====
+
+// Маршрут GET /api/tasks (READ) — массив всех задач, новые сверху.
+app.get("/api/tasks", (req, res) => {
+    res.json(tasksDb.getAllTasks());
+});
+
+// Маршрут POST /api/tasks (CREATE) — создаёт задачу из JSON { title, description?, completed? }.
+// Пустой title — код 400. При успехе — код 201 и созданная задача.
+app.post("/api/tasks", (req, res) => {
+    const body = req.body || {};
+    const error = validateTaskData(body, true);
+
+    if (error) {
+        return res.status(400).json({ error });
+    }
+
+    res.status(201).json(tasksDb.createTask(pickTaskData(body)));
+});
+
+// Маршрут PUT /api/tasks/:id (UPDATE) — меняет title, description и/или completed.
+// Неверный или несуществующий ID — код 404, неверные данные — код 400.
+app.put("/api/tasks/:id", (req, res) => {
+    const id = parseId(req.params.id);
+
+    // Сначала проверяем, что задача существует (иначе 404), потом — данные (иначе 400).
+    if (id === null || !tasksDb.getTaskById(id)) {
+        return res.status(404).json({ error: "Task not found" });
+    }
+
+    const body = req.body || {};
+    const error = validateTaskData(body, false);
+
+    if (error) {
+        return res.status(400).json({ error });
+    }
+
+    const data = pickTaskData(body); // Только разрешённые поля.
+
+    // Если ни одного разрешённого поля не передано, менять нечего.
+    if (Object.keys(data).length === 0) {
+        return res.status(400).json({ error: "Nothing to update" });
+    }
+
+    res.json(tasksDb.updateTask(id, data));
+});
+
+// Маршрут DELETE /api/tasks/:id (DELETE) — удаляет задачу.
+// Неверный или несуществующий ID — код 404.
+app.delete("/api/tasks/:id", (req, res) => {
+    const id = parseId(req.params.id);
+
+    if (id === null || !tasksDb.deleteTask(id)) {
+        return res.status(404).json({ error: "Task not found" });
+    }
+
+    res.json({ message: "Task deleted", id });
 });
 
 // Middleware 404: срабатывает, если ни один маршрут выше не подошёл.
